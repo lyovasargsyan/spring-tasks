@@ -1,18 +1,26 @@
+
 package com.example.mapbuddy.client;
 
 import com.example.mapbuddy.config.GeoapifyProperties;
 import com.example.mapbuddy.config.HttpClientConfig;
 import com.example.mapbuddy.dto.Location;
+import com.example.mapbuddy.dto.provider.GeoReverseResponse;
+import com.example.mapbuddy.dto.provider.GeoSearchResponse;
+import com.example.mapbuddy.dto.provider.ReverseResult;
+import com.example.mapbuddy.dto.provider.SearchResult;
 import com.example.mapbuddy.exception.ProviderException;
 import com.example.mapbuddy.exception.ProviderTimeoutException;
-import com.example.mapbuddy.exception.TaskNotImplementedException;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 
 /**
  * STUDENT TASK - the Geoapify integration (TODO 1 - 6).
@@ -34,7 +42,7 @@ import java.util.Optional;
  *  - Leaflet (browser):   [latitude, longitude]
  *  - GeoJSON:             [longitude, latitude]
  *  - Geoapify parameters and fields: read the docs.
- * Yerevan is about latitude 40.18, longitude 44.51. If you see 44.51 as latitude, you swapped them.
+ *  Yerevan is about latitude 40.18, longitude 44.51. If you see 44.51 as latitude, you swapped them.
  */
 @Component
 public class GeoapifyGeocodingClient implements GeocodingClient {
@@ -42,8 +50,9 @@ public class GeoapifyGeocodingClient implements GeocodingClient {
     private final RestClient restClient;
     private final GeoapifyProperties properties;
 
-    public GeoapifyGeocodingClient(@Qualifier(HttpClientConfig.GEOAPIFY) RestClient restClient,
-                                   GeoapifyProperties properties) {
+    public GeoapifyGeocodingClient(
+            @Qualifier(HttpClientConfig.GEOAPIFY) RestClient restClient,
+            GeoapifyProperties properties) {
         this.restClient = restClient;
         this.properties = properties;
     }
@@ -56,8 +65,27 @@ public class GeoapifyGeocodingClient implements GeocodingClient {
         //     (properties.apiKey()). Let uriBuilder encode the values; never build the URL by hand.
         //   - Choose the response format you want and read the body into your DTO from TODO 2.
         //   - Wrap the call in try/catch(RestClientException) and
-        //     throw translateError("address search", exception)   (TODO 6).
+        //     throw translateError("address search", exception) (TODO 6).
         //
+        GeoSearchResponse response;
+
+        try {
+            response = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/v1/geocode/search")
+                            .queryParam("text", text)
+                            .queryParam("limit", limit)
+                            .queryParam("lang", "en")
+                            .queryParam("format", "json")
+                            .queryParam("apiKey", properties.apiKey())
+                            .build())
+                    .retrieve()
+                    .body(GeoSearchResponse.class);
+
+        } catch (RestClientException exception) {
+            throw translateError("address search", exception);
+        }
+
         // TODO 3: Map the search results to List<Location>.
         //   - address = the provider's full formatted address
         //   - latitude / longitude = the point of the result. Check the coordinate order!
@@ -65,7 +93,41 @@ public class GeoapifyGeocodingClient implements GeocodingClient {
         //   - No results (empty list, or the list is missing) -> return List.of().
         //   - A result without coordinates is unusable data -> throw a ProviderException.
         //   Write the mapping as a small private method, for example toLocation(YourResultDto).
-        throw new TaskNotImplementedException(1, "address search");
+
+        return toLocation(response);
+    }
+
+    private List<Location> toLocation(GeoSearchResponse response) {
+
+        if (response == null ||
+                response.results() == null ||
+                response.results().isEmpty()) {
+            return List.of();
+        }
+
+        return response.results()
+                .stream()
+                .map(this::toLocation)
+                .toList();
+    }
+
+    private Location toLocation(SearchResult result) {
+
+        if (result == null ||
+                result.lat() == null ||
+                result.lon() == null) {
+            throw new ProviderException(
+                    "Geoapify returned a result without coordinates"
+            );
+        }
+
+        return new Location(
+                result.formatted(),
+                result.lat(),
+                result.lon(),
+                result.city(),
+                result.country()
+        );
     }
 
     @Override
@@ -76,12 +138,66 @@ public class GeoapifyGeocodingClient implements GeocodingClient {
         //   - Send the coordinates, English as the language, and the API key.
         //   - Ask for one result only.
         //   - Same error handling as TODO 1: translateError("reverse geocoding", exception).
+
+        GeoReverseResponse response;
+
+        try {
+            response = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/v1/geocode/reverse")
+                            .queryParam("lat", latitude)
+                            .queryParam("lon", longitude)
+                            .queryParam("limit", 1)
+                            .queryParam("lang", "en")
+                            .queryParam("format", "json")
+                            .queryParam("apiKey", properties.apiKey())
+                            .build())
+                    .retrieve()
+                    .body(GeoReverseResponse.class);
+
+        } catch (RestClientException exception) {
+            throw translateError("reverse geocoding", exception);
+        }
+
         //
         // TODO 5: Map the reverse-geocoding response.
         //   - First result -> Optional.of(location), the same mapping as TODO 3.
         //   - No result -> Optional.empty(). The page then shows "No address found".
         //   - Do not invent an address and do not return the clicked point as an address.
-        throw new TaskNotImplementedException(4, "reverse geocoding");
+
+        return toLocation(response);
+    }
+
+    private Optional<Location> toLocation(GeoReverseResponse response) {
+
+        if (response == null ||
+                response.results() == null ||
+                response.results().isEmpty()) {
+            return Optional.empty();
+        }
+
+        ReverseResult result = response.results().get(0);
+
+        return Optional.of(toLocation(result));
+    }
+
+    private Location toLocation(ReverseResult result) {
+
+        if (result == null ||
+                result.lat() == null ||
+                result.lon() == null) {
+            throw new ProviderException(
+                    "Geoapify returned a result without coordinates"
+            );
+        }
+
+        return new Location(
+                result.formatted(),
+                result.lat(),
+                result.lon(),
+                result.city(),
+                result.country()
+        );
     }
 
     /**
@@ -102,6 +218,22 @@ public class GeoapifyGeocodingClient implements GeocodingClient {
         // NEVER put exception.getMessage() in your message: it can contain the request URL
         // with the API key. Never copy the provider's error body either.
         // Do not return an empty result here: a failure must stay a failure.
-        return new TaskNotImplementedException(6, "error translation for " + operation);
+
+        String message = "Geoapify " + operation + " failed";
+
+        Throwable cause = exception;
+
+        while (cause != null) {
+
+            if (cause instanceof SocketTimeoutException ||
+                    cause instanceof HttpTimeoutException ||
+                    cause instanceof TimeoutException) {
+                return new ProviderTimeoutException(message, exception);
+            }
+
+            cause = cause.getCause();
+        }
+
+        return new ProviderException(message, exception);
     }
 }

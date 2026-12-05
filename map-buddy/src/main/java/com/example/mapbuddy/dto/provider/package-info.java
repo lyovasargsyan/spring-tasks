@@ -17,3 +17,6 @@
  * com.example.mapbuddy.dto.Location only.
  */
 package com.example.mapbuddy.dto.provider;
+
+
+
