@@ -2,8 +2,13 @@ package com.example.weatherbuddy.service;
 
 import com.example.weatherbuddy.dto.CurrentWeather;
 import com.example.weatherbuddy.dto.provider.ForecastResponse;
+import com.example.weatherbuddy.exception.ProviderDataException;
 import com.example.weatherbuddy.exception.TaskNotImplementedException;
 import org.springframework.stereotype.Component;
+
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
 /**
  * Provider DTO (ForecastResponse) -> application DTO (CurrentWeather).
@@ -24,6 +29,27 @@ public class WeatherMapper {
         // 3. Return new CurrentWeather(...) with latitude, longitude, the timestamp,
         //    timezone, timezone_abbreviation, the three values with their units, and weather_code.
         // Use LocationMapper as your example.
-        throw new TaskNotImplementedException(2, "response mapping");
+        if(response == null || response.current() == null
+                || response.currentUnits() == null || response.utcOffsetSeconds() == null
+                || response.current().time() == null || response.current().temperature2m() == null
+                || response.current().precipitation() == null || response.current().weatherCode() == null
+                || response.current().windSpeed10m() == null || response.timezoneAbbreviation() == null
+        ){
+            throw new ProviderDataException("Missing some data.");
+        }
+
+        OffsetDateTime timestamp =  LocalDateTime.parse(response.current().time())
+                .atOffset(ZoneOffset.ofTotalSeconds(response.utcOffsetSeconds()));
+
+        return new CurrentWeather(response.latitude(), response.longitude(),
+                timestamp, response.timezone(), response.timezoneAbbreviation(),
+                response.current().temperature2m(), response.currentUnits().temperature2m(),
+                response.current().precipitation(), response.currentUnits().precipitation(),
+                response.current().windSpeed10m(), response.currentUnits().windSpeed10m(),
+                response.current().weatherCode());
+
+
+
+
     }
 }

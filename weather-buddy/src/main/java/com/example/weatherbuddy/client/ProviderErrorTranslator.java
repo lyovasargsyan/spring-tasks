@@ -4,7 +4,10 @@ import com.example.weatherbuddy.exception.ProviderException;
 import com.example.weatherbuddy.exception.ProviderTimeoutException;
 import com.example.weatherbuddy.exception.TaskNotImplementedException;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
+
+import java.net.SocketTimeoutException;
 
 /**
  * Turns low-level RestClient errors into our application errors.
@@ -34,6 +37,10 @@ public class ProviderErrorTranslator {
         //        -> new ProviderException("Open-Meteo " + operation + " failed", exception)
         // Do not return an empty result here: a failure must stay a failure.
         // ProviderException and ProviderTimeoutException are imported for you.
-        return new TaskNotImplementedException(5, "error translation for " + operation);
+        if (exception instanceof ResourceAccessException
+                && exception.getCause() instanceof SocketTimeoutException) {
+            return new ProviderTimeoutException("Open-Meteo " + operation + " timed out", exception);
+        }
+        return new ProviderException("Open-Meteo " + operation + " failed", exception);
     }
 }

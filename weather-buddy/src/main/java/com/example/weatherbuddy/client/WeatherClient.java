@@ -6,6 +6,7 @@ import com.example.weatherbuddy.exception.TaskNotImplementedException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /**
  * Calls the Open-Meteo forecast API for the current weather.
@@ -42,6 +43,23 @@ public class WeatherClient {
         // Like GeocodingClient: catch RestClientException and
         //     throw errorTranslator.translate("weather", exception);
         // Use GeocodingClient.search(...) as your example.
-        throw new TaskNotImplementedException(1, "weather client");
+        try {
+            return restClient.get()
+                    .uri("/v1/forecast?" +
+                                    "latitude={latitude}&longitude={longitude}" +
+                                    "&current={current}&timezone={timezone}" +
+                                    "&temperature_unit={temperature_unit}" +
+                                    "&wind_speed_unit={wind_speed_unit}" +
+                                    "&precipitation_unit={precipitation_unit}",
+                            latitude,
+                            longitude,
+                            CURRENT_FIELDS,
+                            "auto", "celsius", "kmh", "mm")
+                    .retrieve()
+                    .body(ForecastResponse.class);
+        }
+        catch (RestClientException exception){
+            throw errorTranslator.translate("weather", exception);
+        }
     }
 }

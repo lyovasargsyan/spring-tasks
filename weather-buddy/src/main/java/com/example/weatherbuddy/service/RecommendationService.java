@@ -21,6 +21,12 @@ public class RecommendationService {
         // 1. precipitation > 0 mm        -> UMBRELLA
         // 2. temperature < 10 °C         -> JACKET   (exactly 10 °C is not < 10)
         // 3. otherwise                   -> NOTHING_SPECIAL
-        throw new TaskNotImplementedException(4, "recommendation");
+        if (weather.precipitation() > 0) {
+            return UMBRELLA;
+        }
+        if (weather.temperature() < 10) {
+            return JACKET;
+        }
+        return NOTHING_SPECIAL;
     }
 }
